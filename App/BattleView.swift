@@ -1,33 +1,47 @@
 import BattleCore
-import SpriteKit
+import RealityKit
 import SwiftUI
 
 struct BattleView: View {
-  @State private var model: MatchModel
-  @State private var scene: BattleScene
+  let model: MatchModel
+  let onChangeRobots: () -> Void
 
-  init() {
-    let model = MatchModel()
-    _model = State(initialValue: model)
-    _scene = State(initialValue: BattleScene(model: model))
+  @State private var stage: BattleStage
+  @State private var updates: EventSubscription?
+
+  init(model: MatchModel, onChangeRobots: @escaping () -> Void) {
+    self.model = model
+    self.onChangeRobots = onChangeRobots
+    _stage = State(initialValue: BattleStage(model: model))
   }
 
   var body: some View {
-    VStack(spacing: 16) {
-      // The panels must stay above their robots, so this row does not flip for Arabic.
-      HStack(spacing: 24) {
-        RobotPanel(fighter: model.battle.left, wins: model.match.wins(.left), side: .left)
-        RobotPanel(fighter: model.battle.right, wins: model.match.wins(.right), side: .right)
+    RealityView { content in
+      content.camera = .virtual
+      content.renderingEffects.antialiasing = .multisample4X
+      if let sky = await World.sky() { content.environment = .skybox(sky) }
+      content.add(stage.root)
+      updates = content.subscribe(to: SceneEvents.Update.self) { [stage] event in
+        stage.update(seconds: event.deltaTime)
       }
-      .environment(\.layoutDirection, .leftToRight)
-
-      SpriteView(scene: scene)
-        .aspectRatio(Battle.arena.x / Battle.arena.y, contentMode: .fit)
-        .overlay { PhaseOverlay(model: model) }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    .onGeometryChange(for: CGSize.self, of: \.size) { size in
+      if size.height > 0 { stage.aspect = Float(size.width / size.height) }
+    }
+    .ignoresSafeArea()
+    .overlay(alignment: .top) { panels }
+    .overlay { PhaseOverlay(model: model, onChangeRobots: onChangeRobots) }
+    .onDisappear { updates?.cancel() }
+  }
+
+  /// The panels must stay on their robots' sides, so this row does not flip for Arabic.
+  private var panels: some View {
+    HStack(spacing: 24) {
+      RobotPanel(fighter: model.battle.left, wins: model.match.wins(.left), side: .left)
+      RobotPanel(fighter: model.battle.right, wins: model.match.wins(.right), side: .right)
+    }
+    .environment(\.layoutDirection, .leftToRight)
     .padding()
-    .background(Color.black)
   }
 }
 
@@ -42,24 +56,25 @@ private struct RobotPanel: View {
       HStack(spacing: 14) {
         if side == .right { stars }
         Text(fighter.blueprint.name)
-          .font(.title.bold())
-          .foregroundStyle(side.color)
+          .font(.title2.bold())
         if side == .left { stars }
       }
       GeometryReader { space in
         ZStack(alignment: side == .left ? .leading : .trailing) {
-          Capsule().fill(.white.opacity(0.15))
-          Capsule().fill(side.color)
+          Capsule().fill(.white.opacity(0.2))
+          Capsule().fill(side.color.gradient)
             .frame(width: space.size.width * fighter.healthFraction)
         }
       }
       .frame(height: 18)
       Text("\(Int(fighter.health.rounded(.up))) · \(fighter.tactic.title)")
         .font(.headline)
-        .foregroundStyle(.secondary)
         .environment(\.layoutDirection, .rightToLeft)
     }
+    .foregroundStyle(.white)
+    .padding()
     .frame(maxWidth: .infinity)
+    .background(.black.opacity(0.45), in: .rect(cornerRadius: 20))
     .accessibilityElement(children: .combine)
   }
 
@@ -75,9 +90,10 @@ private struct RobotPanel: View {
   }
 }
 
-/// The big message in the middle: countdown, round result, or match winner.
+/// The big message in the middle: countdown, round result, or match result.
 private struct PhaseOverlay: View {
   let model: MatchModel
+  let onChangeRobots: () -> Void
 
   var body: some View {
     switch model.phase {
@@ -88,14 +104,21 @@ private struct PhaseOverlay: View {
     case .roundOver(.draw, _):
       message("تعادل", color: .white)
     case .roundOver(.won(let side), _):
-      message("الجولة لـ«\(name(side))»", color: side.color)
-    case .matchOver(let side):
+      message("\(name(side)) كسب الجولة", color: side.color)
+    case .matchOver(let result):
       VStack(spacing: 28) {
-        message("فاز «\(name(side))»!", color: side.color)
-        Button("مباراة جديدة", systemImage: "arrow.clockwise") { model.restart() }
-          .font(.title2.bold())
-          .buttonStyle(.borderedProminent)
-          .controlSize(.extraLarge)
+        switch result {
+        case .won(let side): message("فاز \(name(side))!", color: side.color)
+        case .draw: message("المباراة تعادل", color: .white)
+        }
+        HStack(spacing: 20) {
+          Button("غيّروا الآليين", systemImage: "wrench.and.screwdriver", action: onChangeRobots)
+            .buttonStyle(.borderedProminent)
+          Button("إعادة", systemImage: "arrow.clockwise") { model.restart() }
+            .buttonStyle(.bordered)
+        }
+        .font(.title2.bold())
+        .controlSize(.extraLarge)
       }
     }
   }
@@ -107,20 +130,5 @@ private struct PhaseOverlay: View {
       .font(.system(size: 76, weight: .black, design: .rounded))
       .foregroundStyle(color)
       .shadow(color: .black, radius: 12)
-  }
-}
-
-extension Side {
-  var color: Color { self == .left ? .cyan : .red }
-}
-
-extension Tactic {
-  fileprivate var title: String {
-    switch self {
-    case .charge: "يهجم"
-    case .weave: "يراوغ"
-    case .retreat: "ينسحب"
-    case .orbit: "يحوم"
-    }
   }
 }

@@ -9,13 +9,16 @@ private func fight(_ left: Blueprint, _ right: Blueprint, seed: UInt64) -> Battl
   return battle
 }
 
+private let shooter = Blueprint(name: "shooter", legs: .fast, weapon: .rocket, gadget: .boost)
+private let cutter = Blueprint(name: "cutter", legs: .strong, weapon: .saw, gadget: .shield)
+
 private func robot(
-  chassis: Chassis = .heavy, weapon: Weapon = .saw, gadget: Gadget = .boost,
+  legs: Legs = .strong, weapon: Weapon = .saw, gadget: Gadget = .boost,
   _ tactic: Tactic = .charge
 ) -> Blueprint {
   Blueprint(
-    name: "test", chassis: chassis, weapon: weapon, gadget: gadget,
-    brain: Brain(rules: [], otherwise: tactic))
+    name: "test", legs: legs, weapon: weapon, gadget: gadget,
+    customBrain: Brain(rules: [], otherwise: tactic))
 }
 
 @Test func firstMatchingRuleWins() {
@@ -33,8 +36,8 @@ private func robot(
 }
 
 @Test func sameSeedGivesTheSameBattle() {
-  let a = fight(.falcon, .mountain, seed: 7)
-  let b = fight(.falcon, .mountain, seed: 7)
+  let a = fight(shooter, cutter, seed: 7)
+  let b = fight(shooter, cutter, seed: 7)
   #expect(a.outcome == b.outcome)
   #expect(a.elapsed == b.elapsed)
   #expect(a.left.position == b.left.position)
@@ -43,12 +46,12 @@ private func robot(
 
 @Test func robotsStayInsideTheArena() {
   for seed in 0..<20 as Range<UInt64> {
-    var battle = Battle(left: .falcon, right: .mountain, seed: seed)
+    var battle = Battle(left: shooter, right: cutter, seed: seed)
     while battle.outcome == nil {
       _ = battle.step()
       for side in Side.allCases {
         let robot = battle[side]
-        let radius = robot.blueprint.chassis.radius
+        let radius = robot.blueprint.legs.radius
         #expect((radius...(Battle.arena.x - radius)).contains(robot.position.x))
         #expect((radius...(Battle.arena.y - radius)).contains(robot.position.y))
       }
@@ -65,7 +68,7 @@ private func robot(
     _ = shielded.step()
     _ = bare.step()
   }
-  #expect(bare.right.health < bare.right.blueprint.chassis.maxHealth)
+  #expect(bare.right.health < bare.right.blueprint.legs.maxHealth)
   #expect(shielded.right.health > bare.right.health)
 }
 
@@ -75,7 +78,7 @@ private func robot(
 }
 
 @Test func finishedBattleDoesNotChange() {
-  var battle = fight(.falcon, .mountain, seed: 1)
+  var battle = fight(shooter, cutter, seed: 1)
   let elapsed = battle.elapsed
   #expect(battle.step().isEmpty)
   #expect(battle.elapsed == elapsed)
@@ -95,26 +98,67 @@ private func robot(
 }
 
 @Test func startingSideGivesNoAdvantage() {
-  let outcomes = (0..<400 as Range<UInt64>).map { fight(.falcon, .falcon, seed: $0).outcome }
+  let outcomes = (0..<400 as Range<UInt64>).map { fight(shooter, shooter, seed: $0).outcome }
   let leftWins = outcomes.filter { $0 == .won(.left) }.count
   #expect((160...240).contains(leftWins))
 }
 
-/// The point of the prototype: rounds should be close, short, and not decided in advance.
-@Test func readyRobotsAreBalanced() {
-  let battles = (0..<400 as Range<UInt64>).map { seed in
-    // Swap sides so that this also covers any advantage from the starting side.
-    seed.isMultiple(of: 2)
-      ? fight(.falcon, .mountain, seed: seed) : fight(.mountain, .falcon, seed: seed)
+/// Every build fights every other. No part may be a mistake to choose, or the only good choice.
+@Test func everyPartIsWorthChoosing() {
+  let builds = Legs.allCases.flatMap { legs in
+    Weapon.allCases.flatMap { weapon in
+      Gadget.allCases.map { gadget in
+        Blueprint(name: "\(legs) \(weapon) \(gadget)", legs: legs, weapon: weapon, gadget: gadget)
+      }
+    }
   }
-  let falconWins = battles.filter {
-    guard case .won(let side) = $0.outcome else { return false }
-    return $0[side].blueprint == .falcon
-  }.count
-  let average = battles.map(\.elapsed).reduce(0, +) / Double(battles.count)
-  let timeouts = battles.filter { $0.elapsed >= Battle.timeLimit }.count
-  print("falcon wins \(falconWins)/400, average \(average)s, timeouts \(timeouts)")
-  #expect((160...240).contains(falconWins))
-  #expect((10...35).contains(average))
-  #expect(timeouts < 20)
+  var score = [Double](repeating: 0, count: builds.count)
+  var time = 0.0
+  var battles = 0.0
+  for a in builds.indices {
+    for b in builds.indices where b > a {
+      for seed in 0..<40 as Range<UInt64> {
+        // Swap sides so that the starting side cannot matter.
+        let swapped = seed.isMultiple(of: 2)
+        let battle =
+          swapped
+          ? fight(builds[b], builds[a], seed: seed) : fight(builds[a], builds[b], seed: seed)
+        time += battle.elapsed
+        battles += 1
+        switch battle.outcome {
+        case .won(let side): score[(side == .left) == swapped ? b : a] += 1
+        default:
+          score[a] += 0.5
+          score[b] += 0.5
+        }
+      }
+    }
+  }
+  let rates = score.map { $0 / Double((builds.count - 1) * 40) }
+  for (build, rate) in zip(builds, rates).sorted(by: { $0.1 > $1.1 }) {
+    print("win rate \(Int(rate * 100))%  \(build.name)")
+  }
+  print("average round \(time / battles)s")
+
+  func average(_ hasPart: (Blueprint) -> Bool) -> Double {
+    let with = zip(builds, rates).filter { hasPart($0.0) }.map(\.1)
+    return with.reduce(0, +) / Double(with.count)
+  }
+  for legs in Legs.allCases {
+    let rate = average { $0.legs == legs }
+    print("legs \(legs) \(rate)")
+    #expect((0.4...0.6).contains(rate))
+  }
+  for weapon in Weapon.allCases {
+    let rate = average { $0.weapon == weapon }
+    print("weapon \(weapon) \(rate)")
+    #expect((0.4...0.6).contains(rate))
+  }
+  for gadget in Gadget.allCases {
+    let rate = average { $0.gadget == gadget }
+    print("gadget \(gadget) \(rate)")
+    #expect((0.4...0.6).contains(rate))
+  }
+  #expect(rates.allSatisfy { (0.25...0.75).contains($0) })
+  #expect((8...35).contains(time / battles))
 }

@@ -23,7 +23,7 @@ public struct Fighter: Sendable {
   var turnDirection: Double
   var turnTimeLeft = 0.0
 
-  public var healthFraction: Double { health / blueprint.chassis.maxHealth }
+  public var healthFraction: Double { health / blueprint.legs.maxHealth }
   public var isGadgetOn: Bool { gadgetTimeLeft > 0 }
 
   func isUsing(_ gadget: Gadget) -> Bool { blueprint.gadget == gadget && isGadgetOn }
@@ -60,6 +60,8 @@ public struct Battle: Sendable {
   static let rocketSpeed = 420.0
   static let rocketRadius = 8.0
   static let sawReach = 14.0
+  /// How fast a saw hit throws both robots apart, so that they never grind in a corner.
+  static let sawBounce = 620.0
   static let shieldedDamage = 0.25
   static let boostedSpeed = 1.8
   static let orbitDistance = 330.0
@@ -126,7 +128,7 @@ public struct Battle: Sendable {
         x: side == .left ? 160 : arena.x - 160,
         y: Double.random(in: 200...(arena.y - 200), using: &random)),
       heading: side == .left ? 0 : .pi,
-      health: blueprint.chassis.maxHealth,
+      health: blueprint.legs.maxHealth,
       tactic: blueprint.brain.otherwise,
       weaponCooldown: blueprint.weapon.cooldown,
       turnDirection: Bool.random(using: &random) ? 1 : -1)
@@ -150,7 +152,10 @@ public struct Battle: Sendable {
     self[side].tactic = me.blueprint.brain.decide(
       health: me.healthFraction,
       enemyDistance: (enemy.position - me.position).length)
-    if self[side].tactic == .retreat { useGadget(.boost, side, events: &events) }
+    switch self[side].tactic {
+    case .charge, .retreat: useGadget(.boost, side, events: &events)
+    case .weave, .orbit: break
+    }
   }
 
   private mutating func move(_ side: Side, enemy: Fighter) {
@@ -172,11 +177,11 @@ public struct Battle: Sendable {
     direction = (direction.normalized + wallPush(at: me.position) * 1.4).normalized
 
     let boost = me.isUsing(.boost) ? Self.boostedSpeed : 1
-    let wanted = direction * (me.blueprint.chassis.speed * boost)
+    let wanted = direction * (me.blueprint.legs.speed * boost)
     // Closing a part of the gap each tick makes the robot feel heavy.
     me.velocity = me.velocity + (wanted - me.velocity) * 0.12
     me.position = clampedToArena(
-      me.position + me.velocity * Self.tick, radius: me.blueprint.chassis.radius)
+      me.position + me.velocity * Self.tick, radius: me.blueprint.legs.radius)
     me.heading = ahead.angle
     self[side] = me
   }
@@ -197,13 +202,13 @@ public struct Battle: Sendable {
 
   private mutating func separateRobots() {
     let gap = right.position - left.position
-    let overlap = left.blueprint.chassis.radius + right.blueprint.chassis.radius - gap.length
+    let overlap = left.blueprint.legs.radius + right.blueprint.legs.radius - gap.length
     guard overlap > 0 else { return }
     let direction = gap == .zero ? Vector(x: 1, y: 0) : gap.normalized
     left.position = clampedToArena(
-      left.position - direction * (overlap / 2), radius: left.blueprint.chassis.radius)
+      left.position - direction * (overlap / 2), radius: left.blueprint.legs.radius)
     right.position = clampedToArena(
-      right.position + direction * (overlap / 2), radius: right.blueprint.chassis.radius)
+      right.position + direction * (overlap / 2), radius: right.blueprint.legs.radius)
   }
 
   // MARK: - Fighting
@@ -220,18 +225,22 @@ public struct Battle: Sendable {
     case .rocket:
       let aimError = Double.random(in: -0.08...0.08, using: &random)
       let aim = Vector(angle: toEnemy.angle + aimError)
-      let muzzle = me.position + aim * me.blueprint.chassis.radius
+      let muzzle = me.position + aim * me.blueprint.legs.radius
       rockets.append(
         Rocket(
           id: nextRocketID, owner: side, position: muzzle, velocity: aim * Self.rocketSpeed))
       nextRocketID += 1
       events.append(.rocketFired(at: muzzle))
     case .saw:
-      let reach = me.blueprint.chassis.radius + enemy.blueprint.chassis.radius + Self.sawReach
+      let reach = me.blueprint.legs.radius + enemy.blueprint.legs.radius + Self.sawReach
       guard toEnemy.length <= reach else { return }
       damage[side.opponent, default: 0] += me.blueprint.weapon.damage
-      let edge = toEnemy.normalized * enemy.blueprint.chassis.radius
+      let edge = toEnemy.normalized * enemy.blueprint.legs.radius
       events.append(.sawHit(at: enemy.position - edge))
+      let push = toEnemy.normalized * Self.sawBounce
+      self[side].velocity = push * -1
+      // The robot that was hit also slides sideways, which lets it out of a corner.
+      self[side.opponent].velocity = push + push.perpendicular * enemy.turnDirection
     }
     self[side].weaponCooldown = me.blueprint.weapon.cooldown
   }
@@ -241,7 +250,7 @@ public struct Battle: Sendable {
     for var rocket in rockets {
       rocket.position = rocket.position + rocket.velocity * Self.tick
       let target = self[rocket.owner.opponent]
-      let hitDistance = target.blueprint.chassis.radius + Self.rocketRadius
+      let hitDistance = target.blueprint.legs.radius + Self.rocketRadius
       let p = rocket.position
       if (target.position - p).length <= hitDistance {
         damage[rocket.owner.opponent, default: 0] += Weapon.rocket.damage

@@ -4,7 +4,7 @@ import SwiftUI
 struct AlyVsAlyApp: App {
   var body: some Scene {
     WindowGroup {
-      BattleView()
+      GameView()
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
