@@ -1,0 +1,12 @@
+[tools]
+# node = "lts"
+# python = "3.13"
+
+[tasks.test]
+run = "echo 'TODO: add test command' "
+
+[tasks.lint]
+run = "echo 'TODO: add lint command'"
+
+[tasks.check]
+depends = ["lint", "test"]

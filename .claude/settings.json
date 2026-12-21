@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "mise run check 1>&2 || exit 2" } ] }
+    ]
+  }
+}
