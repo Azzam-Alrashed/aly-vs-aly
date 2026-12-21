@@ -1,0 +1,36 @@
+name: AlyVsAly
+options:
+  bundleIdPrefix: com.azzamalrashed
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: ar
+settings:
+  base:
+    DEVELOPMENT_TEAM: 6QYT6GJB4Z
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  BattleCore:
+    path: BattleCore
+targets:
+  AlyVsAly:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: BattleCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: "آلي ضد آلي"
+        UILaunchScreen: {}
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.azzamalrashed.AlyVsAly
+        TARGETED_DEVICE_FAMILY: "2"

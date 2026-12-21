@@ -1,12 +1,22 @@
-[tools]
-# node = "lts"
-# python = "3.13"
+# xcodegen comes from Homebrew; Swift comes from Xcode.
 
 [tasks.test]
-run = "echo 'TODO: add test command' "
+run = "swift test --package-path BattleCore"
 
 [tasks.lint]
-run = "echo 'TODO: add lint command'"
+run = "swift format lint --strict --recursive App BattleCore/Sources BattleCore/Tests BattleCore/Package.swift"
+
+[tasks.format]
+run = "swift format --in-place --recursive App BattleCore/Sources BattleCore/Tests BattleCore/Package.swift"
+
+[tasks.project]
+description = "Generate AlyVsAly.xcodeproj from project.yml"
+run = "xcodegen generate"
+
+[tasks.build]
+description = "Build the iPad app for the simulator"
+depends = ["project"]
+run = "xcodebuild -project AlyVsAly.xcodeproj -scheme AlyVsAly -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build"
 
 [tasks.check]
 depends = ["lint", "test"]

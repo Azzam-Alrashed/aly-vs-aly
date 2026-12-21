@@ -1,8 +1,15 @@
-# agent-starter
+# آلي ضد آلي
 
-Starter for agent-ready projects: CLAUDE.md, mise tasks, a Claude Stop hook that runs checks, gitleaks pre-commit, and CI.
+لعبة آيباد للاعبين على نفس الجهاز: كل واحد يصنع آلي ويضبط ذكاءه، وبعدها الآليين يتقاتلون لحالهم.
 
-## Use
-1. `gh repo create my-app --private --template Azzam-Alrashed/agent-starter --clone`
-2. `cd my-app && pre-commit install && mise install`
-3. Fill in CLAUDE.md and the `test`/`lint` tasks in mise.toml.
+**الحين:** نسخة أولى فيها آليين جاهزين، «صقر» و«جبل»، يتقاتلون أفضل من ثلاث جولات.
+
+**الجاي:** شاشة صنع الآلي، ثم ضبط الذكاء.
+
+## التشغيل
+
+تحتاج Xcode و `xcodegen` و `mise`.
+
+```bash
+mise run project && open AlyVsAly.xcodeproj
+```
