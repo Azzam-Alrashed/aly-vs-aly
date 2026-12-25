@@ -39,7 +39,8 @@ final class BattleStage {
     if shownRound != model.round { startRound() }
     for side in Side.allCases {
       robots[side]?.show(
-        model.battle[side], at: model.position(of: side), seconds: Float(seconds))
+        model.battle[side], at: model.position(of: side), isFighting: model.phase == .fighting,
+        seconds: Float(seconds))
     }
     showRockets()
     for event in events { show(event) }
@@ -118,7 +119,8 @@ final class BattleStage {
   }
 
   private func showRockets() {
-    let flying = model.battle.rockets
+    // Rockets still in the air when a round ends are gone with it.
+    let flying = model.phase == .fighting ? model.battle.rockets : []
     let ids = Set(flying.map(\.id))
     for (id, entity) in rockets where !ids.contains(id) {
       entity.removeFromParent()

@@ -14,6 +14,8 @@ struct CoverView: View {
       content.camera = .virtual
       content.renderingEffects.antialiasing = .multisample4X
       if let sky = await World.sky() { content.environment = .skybox(sky) }
+      // The player may have left this screen while the sky was loading.
+      guard !Task.isCancelled else { return }
       content.add(stage.root)
       updates = content.subscribe(to: SceneEvents.Update.self) { [stage] event in
         stage.update(seconds: Float(event.deltaTime))

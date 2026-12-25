@@ -116,6 +116,8 @@ private struct RobotPreview: View {
       content.camera = .virtual
       content.renderingEffects.antialiasing = .multisample4X
       if let sky = await World.sky() { content.environment = .skybox(sky) }
+      // The player may have left this screen while the sky was loading.
+      guard !Task.isCancelled else { return }
       content.add(turntable.root)
       updates = content.subscribe(to: SceneEvents.Update.self) { [turntable] event in
         turntable.update(seconds: Float(event.deltaTime))

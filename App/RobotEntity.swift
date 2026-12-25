@@ -42,11 +42,12 @@ final class RobotEntity {
     root.addChild(body)
   }
 
-  func show(_ fighter: Fighter, at position: Vector, seconds: Float) {
+  /// `isFighting` is false between rounds, when the robot stands still.
+  func show(_ fighter: Fighter, at position: Vector, isFighting: Bool, seconds: Float) {
     root.position = World.point(position)
     root.orientation = World.facing(fighter.heading)
-    gadgetEffect.isEnabled = fighter.isGadgetOn && fallTime == nil
-    animate(seconds: seconds, speed: Float(fighter.velocity.length) * World.scale)
+    gadgetEffect.isEnabled = isFighting && fighter.isGadgetOn && fallTime == nil
+    animate(seconds: seconds, speed: isFighting ? Float(fighter.velocity.length) * World.scale : 0)
   }
 
   /// Moves the legs, saw and body. `speed` is in metres per second.

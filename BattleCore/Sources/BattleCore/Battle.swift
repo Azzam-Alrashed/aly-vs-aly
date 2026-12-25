@@ -107,7 +107,15 @@ public struct Battle: Sendable {
 
     // Damage is added up first and applied together, so both robots can fall in the same tick.
     var damage: [Side: Double] = [:]
-    for side in Side.allCases { attack(side, damage: &damage, events: &events) }
+    var recoils: [Side: Vector] = [:]
+    var knocks: [Side: Vector] = [:]
+    for side in Side.allCases {
+      attack(side, damage: &damage, recoils: &recoils, knocks: &knocks, events: &events)
+    }
+    // Being hit moves a robot more than hitting does.
+    for side in Side.allCases {
+      if let push = knocks[side] ?? recoils[side] { self[side].velocity = push }
+    }
     moveRockets(damage: &damage, events: &events)
     for (side, amount) in damage.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
       hurt(side, by: amount, events: &events)
@@ -214,7 +222,8 @@ public struct Battle: Sendable {
   // MARK: - Fighting
 
   private mutating func attack(
-    _ side: Side, damage: inout [Side: Double], events: inout [BattleEvent]
+    _ side: Side, damage: inout [Side: Double], recoils: inout [Side: Vector],
+    knocks: inout [Side: Vector], events: inout [BattleEvent]
   ) {
     let me = self[side]
     let enemy = self[side.opponent]
@@ -238,11 +247,13 @@ public struct Battle: Sendable {
       let edge = toEnemy.normalized * enemy.blueprint.legs.radius
       events.append(.sawHit(at: enemy.position - edge))
       let push = toEnemy.normalized * Self.sawBounce
-      self[side].velocity = push * -1
+      recoils[side] = push * -1
       // The robot that was hit also slides sideways, which lets it out of a corner.
-      self[side.opponent].velocity = push + push.perpendicular * enemy.turnDirection
+      knocks[side.opponent] = push + push.perpendicular * enemy.turnDirection
     }
-    self[side].weaponCooldown = me.blueprint.weapon.cooldown
+    // A little uneven, so that two saws do not trade every hit at the same moment and always draw.
+    self[side].weaponCooldown =
+      me.blueprint.weapon.cooldown * Double.random(in: 0.8...1.2, using: &random)
   }
 
   private mutating func moveRockets(damage: inout [Side: Double], events: inout [BattleEvent]) {

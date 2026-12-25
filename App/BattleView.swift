@@ -20,6 +20,8 @@ struct BattleView: View {
       content.camera = .virtual
       content.renderingEffects.antialiasing = .multisample4X
       if let sky = await World.sky() { content.environment = .skybox(sky) }
+      // The player may have left this screen while the sky was loading.
+      guard !Task.isCancelled else { return }
       content.add(stage.root)
       updates = content.subscribe(to: SceneEvents.Update.self) { [stage] event in
         stage.update(seconds: event.deltaTime)
@@ -29,13 +31,18 @@ struct BattleView: View {
       if size.height > 0 { stage.aspect = Float(size.width / size.height) }
     }
     .ignoresSafeArea()
-    .overlay(alignment: .top) { panels }
+    .overlay(alignment: .top) { Panels(model: model) }
     .overlay { PhaseOverlay(model: model, onChangeRobots: onChangeRobots) }
     .onDisappear { updates?.cancel() }
   }
+}
 
-  /// The panels must stay on their robots' sides, so this row does not flip for Arabic.
-  private var panels: some View {
+/// Its own view, so that the 3D view is not checked again each time the health changes.
+private struct Panels: View {
+  let model: MatchModel
+
+  var body: some View {
+    // The panels must stay on their robots' sides, so this row does not flip for Arabic.
     HStack(spacing: 24) {
       RobotPanel(fighter: model.battle.left, wins: model.match.wins(.left), side: .left)
       RobotPanel(fighter: model.battle.right, wins: model.match.wins(.right), side: .right)
@@ -130,5 +137,8 @@ private struct PhaseOverlay: View {
       .font(.system(size: 76, weight: .black, design: .rounded))
       .foregroundStyle(color)
       .shadow(color: .black, radius: 12)
+      .multilineTextAlignment(.center)
+      .minimumScaleFactor(0.5)
+      .padding(.horizontal, 32)
   }
 }

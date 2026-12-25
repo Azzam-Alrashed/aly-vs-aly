@@ -72,9 +72,14 @@ private func robot(
   #expect(shielded.right.health > bare.right.health)
 }
 
-@Test func equalRobotsFallTogether() {
-  // Same parts, both charging: they trade every hit, so neither side may have an edge.
-  #expect(fight(robot(), robot(), seed: 3).outcome == .draw)
+/// Two saws once traded every hit at the same moment, so the fight was decided before it began.
+@Test func sawAgainstSawIsNotDecidedInAdvance() {
+  for gadget in Gadget.allCases {
+    let saw = Blueprint(name: "saw", legs: .balanced, weapon: .saw, gadget: gadget)
+    let outcomes = (0..<100 as Range<UInt64>).map { fight(saw, saw, seed: $0).outcome }
+    #expect(outcomes.filter { $0 == .won(.left) }.count > 25)
+    #expect(outcomes.filter { $0 == .won(.right) }.count > 25)
+  }
 }
 
 @Test func finishedBattleDoesNotChange() {

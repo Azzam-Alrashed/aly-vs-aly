@@ -139,8 +139,12 @@ enum World {
     return lights
   }
 
+  /// Slow to make, so every screen shares one.
+  private static var readySky: EnvironmentResource?
+
   /// A night sky with a colored horizon. It is the background and also what metal reflects.
   static func sky() async -> EnvironmentResource? {
+    if let readySky { return readySky }
     let size = CGSize(width: 1024, height: 512)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
@@ -161,6 +165,7 @@ enum World {
       }
     }
     guard let picture = image.cgImage else { return nil }
-    return try? await EnvironmentResource(equirectangular: picture)
+    readySky = try? await EnvironmentResource(equirectangular: picture)
+    return readySky
   }
 }
